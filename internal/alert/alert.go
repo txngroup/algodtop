@@ -223,8 +223,11 @@ func (e *Expr) eval1(in Input) (bool, string) {
 		if s.StatusErr != "" {
 			why = fmt.Sprintf("cannot read the round for %.0fs: %s", lag, s.StatusErr)
 		}
+		if s.Unsupported {
+			why = fmt.Sprintf("stopped at round %d on a protocol this algod does not support", s.Round)
+		}
 		// As in health: only fast catchup excuses an old round.
-		return s.Up && s.Catchpoint == "" && lag > 30, why
+		return s.Up && s.Catchpoint == "" && (lag > 30 || s.Unsupported), why
 	case "catchup":
 		return s.Catchup, "catchup is running"
 	case "agent_unreachable":
