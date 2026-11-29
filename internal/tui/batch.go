@@ -61,6 +61,9 @@ func Batch(w io.Writer, o BatchOptions) error {
 			}
 			continue
 		}
+		for i := range nodes {
+			nodes[i].ClearStalledRoundTime()
+		}
 		m := &Model{W: o.Width, H: 1000, Now: now, UTC: o.UTC, Status: st, Nodes: nodes, Events: evs, Sel: -1}
 		lines := []string{m.header(), m.tableHeader()}
 		for _, n := range m.VisibleNodes() {

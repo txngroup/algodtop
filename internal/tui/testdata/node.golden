@@ -3,7 +3,7 @@ mainnet  round 52184330  lag 0.6s  ver 4.4.1  up 2d 2h     range 1h  live
   OK                                                                                                                    
 CONSENSUS                                                   NETWORK                                                     
  round time        2.79s  .....----====....#####----____.... ws in/out          12/4                                    
- p99 round         0.00s                                     p2p in/out         38/4                                    
+ p99 round             -                                     p2p in/out         38/4                                    
  txn/block            41                                     idle peers            0                                    
  pool                312                                     evictions/s                                                
  lag                0.6s                                     timeouts/s                                                 
