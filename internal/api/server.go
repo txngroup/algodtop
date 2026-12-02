@@ -677,6 +677,7 @@ func (s *Server) handleSessions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ss := s.hub.Store().Sessions(q.Get("node"), q.Get("addr"), from, to)
+	ss = append(ss, s.openSessions(q.Get("node"), q.Get("addr"), from, to, time.Now().UnixNano())...)
 	if ss == nil {
 		ss = []model.Session{}
 	}

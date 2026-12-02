@@ -432,7 +432,7 @@ The API is plain JSON over HTTP, served by stdlib `net/http` with the pattern ro
 | `GET /api/series?node=&metric=&match=label:value&from=&to=&points=&tier=&fn=rate\|increase\|avg\|min\|max\|last\|p99&by=label` | Time series |
 | `GET /api/metrics?node=&q=` | Metric names and label values, for the explorer |
 | `GET /api/events?node=&kind=&from=&to=` | Events |
-| `GET /api/sessions?node=&addr=&from=&to=` | Peer sessions |
+| `GET /api/sessions?node=&addr=&from=&to=` | Peer sessions, ended and still open; an open session has no end |
 | `GET /api/peers/clusters?node=&window=30s&min=5` | Groups of peers that disconnected together (section 10) |
 | `GET /api/logs/templates?node=&from=&to=` | Template counts |
 | `GET /api/logs/lines?node=&template=&from=&to=` | Kept raw lines |
@@ -820,11 +820,13 @@ The terminal UI talks to the daemon over the unix socket with the same API as th
    - Resources: CPU, RSS, FDs, disk I/O, disk free, data dir size
    - Logs: template counts as a heatmap over time, plus warnings and errors
 3. Peers. The current peers table comes from `/v2/node/peers`. The history table has one row per remote address:
-   - sessions and total time connected
+   - sessions and time connected within the range
    - disconnect reasons
    - reset count
    - which clusters the address was part of
    - bytes received and sent per session, with per-peer usage
+
+   The store keeps a session once it ends. The history adds the sessions still open from each node's current peer list, so a peer connected for the whole range still has a row. Before, a mainnet node with about 80 peers listed fewer than half of them in its 24 h history, and the rows it had left out the time of the open session. A session that began before the range counts only its part inside the range.
 
    With per-peer usage, the current peers table adds peer ID, rates, open streams and supported protocols. The clusters list shows each cluster's timeline.
 4. Events. This is a filterable table of events, annotations and silences, with a timeline strip. The user can add an annotation from here, or by selecting a range on any chart. A CSV link downloads every event of the range, node and kinds shown. The table draws 500 rows, and buttons draw more or all of them. A busy fleet logs thousands of connect, disconnect and log warning events a day. Building 2000 rows took about 0.7 s in Chrome, and 500 rows about 0.2 s, and a live page pays that again for each new event. The table keeps its sort and length while new events arrive.

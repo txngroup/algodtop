@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"algod.top/internal/collector"
 	"algod.top/internal/model"
 	"algod.top/internal/store"
 )
@@ -126,5 +127,52 @@ func TestSessionsCSV(t *testing.T) {
 	ws := byNet["ws"]
 	if ws == nil || ws[7] != "" || ws[10] != "true" {
 		t.Errorf("open ws row %q", ws)
+	}
+}
+
+// A connected peer's session has not ended, so the store does not have
+// it yet. The history and the sessions list take it from the node's
+// current peer list, unless algod is down.
+func TestOpenSessionsFromPeerList(t *testing.T) {
+	db, err := store.Open(store.Options{Dir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	since := time.Now().Add(-48 * time.Hour).UnixNano()
+	up := NodeView{}
+	up.Name, up.Up = "a", true
+	up.PeerList = []collector.PeerInfo{{Addr: "/ip4/192.0.2.1/tcp/4190", IP: "192.0.2.1", Network: "p2p", Direction: "in", Since: since}}
+	down := NodeView{}
+	down.Name = "b"
+	down.PeerList = []collector.PeerInfo{{Addr: "192.0.2.9:4160", IP: "192.0.2.9", Network: "ws", Direction: "out", Since: since}}
+	srv := httptest.NewServer(New(Options{Hub: &stubHub{db: db, nodes: []NodeView{up, down}}}))
+	t.Cleanup(srv.Close)
+
+	var hist struct{ Peers []PeerHistory }
+	_, _, body := getBody(t, srv.URL+"/api/peers/history?node=a&from=-24h")
+	if err := json.Unmarshal([]byte(body), &hist); err != nil {
+		t.Fatal(err)
+	}
+	if len(hist.Peers) != 1 || hist.Peers[0].IP != "192.0.2.1" || hist.Peers[0].Sessions != 1 || hist.Peers[0].Connected < 24*3600-60 || hist.Peers[0].Connected > 24*3600+60 {
+		t.Fatalf("history: %s", body)
+	}
+
+	var ss struct{ Sessions []model.Session }
+	_, _, body = getBody(t, srv.URL+"/api/sessions?addr=192.0.2.1&from=-1h")
+	if err := json.Unmarshal([]byte(body), &ss); err != nil {
+		t.Fatal(err)
+	}
+	if len(ss.Sessions) != 1 || ss.Sessions[0].Node != "a" || ss.Sessions[0].End != 0 || ss.Sessions[0].Start != since {
+		t.Fatalf("sessions: %s", body)
+	}
+
+	_, _, body = getBody(t, srv.URL+"/api/sessions?from=-1h")
+	if strings.Contains(body, "192.0.2.9") {
+		t.Errorf("a down node's peer list is not current: %s", body)
+	}
+	_, _, body = getBody(t, srv.URL+"/api/peers/history?node=a&from=-72h&to=-49h")
+	if strings.Contains(body, "192.0.2.1") {
+		t.Errorf("a range before the session started: %s", body)
 	}
 }

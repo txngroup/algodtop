@@ -21,10 +21,18 @@ import (
 type stubHub struct {
 	db       *store.DB
 	upgraded *release.Files
+	nodes    []NodeView
 }
 
-func (h *stubHub) Nodes() []NodeView                                 { return []NodeView{} }
-func (h *stubHub) Node(string) (NodeView, bool)                      { return NodeView{}, false }
+func (h *stubHub) Nodes() []NodeView { return append([]NodeView{}, h.nodes...) }
+func (h *stubHub) Node(name string) (NodeView, bool) {
+	for _, n := range h.nodes {
+		if n.Name == name {
+			return n, true
+		}
+	}
+	return NodeView{}, false
+}
 func (h *stubHub) Status() DaemonStatus                              { return DaemonStatus{Host: "test"} }
 func (h *stubHub) Store() *store.DB                                  { return h.db }
 func (h *stubHub) Query() *query.Engine                              { return query.NewEngine(h.db, 2, time.Second) }
