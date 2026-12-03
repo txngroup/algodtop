@@ -45,6 +45,10 @@ type diskPoint struct {
 	used float64
 }
 
+// diskStep is the spacing in seconds of the readings the disk fill
+// forecast keeps.
+const diskStep = 300
+
 // netPoint is one reading of a process's cumulative network bytes.
 type netPoint struct {
 	in, out, t float64 // t in unix seconds
@@ -348,27 +352,36 @@ func (h *Host) daysUntilFull(key string, now time.Time, used, total float64) flo
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	t := float64(now.Unix())
-	hist := append(h.diskHist[key], diskPoint{t, used})
+	cur := diskPoint{t, used}
+	// The disk pass runs every minute. Keeping one reading per diskStep
+	// holds 7 days in about 2000 points, where keeping every reading under
+	// a cap would fit only the last day or so.
+	hist := h.diskHist[key]
+	if len(hist) == 0 || t-hist[len(hist)-1].t >= diskStep {
+		hist = append(hist, cur)
+	}
 	cut := t - 7*86400
 	for len(hist) > 0 && hist[0].t < cut {
 		hist = hist[1:]
 	}
-	if len(hist) > 2000 {
-		hist = hist[len(hist)-2000:]
-	}
 	h.diskHist[key] = hist
-	if len(hist) < 3 || hist[len(hist)-1].t-hist[0].t < 3600 {
+	// The current reading is in the fit whether or not it was kept.
+	pts := hist
+	if len(pts) == 0 || pts[len(pts)-1] != cur {
+		pts = append(pts[:len(pts):len(pts)], cur)
+	}
+	if len(pts) < 3 || pts[len(pts)-1].t-pts[0].t < 3600 {
 		return 0
 	}
 	var sx, sy, sxx, sxy float64
-	for _, p := range hist {
-		x := p.t - hist[0].t
+	for _, p := range pts {
+		x := p.t - pts[0].t
 		sx += x
 		sy += p.used
 		sxx += x * x
 		sxy += x * p.used
 	}
-	n := float64(len(hist))
+	n := float64(len(pts))
 	den := n*sxx - sx*sx
 	if den == 0 {
 		return 0
