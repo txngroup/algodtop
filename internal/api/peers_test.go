@@ -92,3 +92,30 @@ func TestTopTalkerRateSkipsReconnectGaps(t *testing.T) {
 		t.Fatalf("steady peer across a monitoring gap: %.0f B/s, want 1000", got)
 	}
 }
+
+// A peer connected since before the range shows in the range's history,
+// connected for the whole range and last seen at its end. Its earlier
+// finished session counts only the part inside the range.
+func TestPeerHistoryCountsOpenSessionInRange(t *testing.T) {
+	from := time.Unix(1_800_000_000, 0)
+	to := from.Add(24 * time.Hour)
+	ss := []model.Session{
+		{Node: "a", Network: "p2p", Direction: "in", IP: "192.0.2.1", Start: from.Add(-2 * time.Hour).UnixNano(), End: from.Add(time.Hour).UnixNano(), Reason: "LeastPerformingPeer"},
+		{Node: "a", Network: "p2p", Direction: "in", IP: "192.0.2.1", Start: from.Add(2 * time.Hour).UnixNano(), OpenBefore: true},
+		{Node: "a", Network: "ws", Direction: "out", IP: "192.0.2.2", Start: from.Add(-36 * time.Hour).UnixNano(), OpenBefore: true},
+	}
+	hs := PeerHistories(ss, nil, nil, from.UnixNano(), to.UnixNano())
+	by := map[string]PeerHistory{}
+	for _, h := range hs {
+		by[h.IP] = h
+	}
+	one := by["192.0.2.1"]
+	// 1 h of the finished session, then 22 h of the open one.
+	if one.Sessions != 2 || math.Abs(one.Connected-23*3600) > 1 || one.Last != to.UnixNano() || !one.ConnectedMore {
+		t.Errorf("192.0.2.1: %+v", one)
+	}
+	two := by["192.0.2.2"]
+	if two.Sessions != 1 || math.Abs(two.Connected-24*3600) > 1 || two.Last != to.UnixNano() || two.ConnectedMore {
+		t.Errorf("192.0.2.2: %+v", two)
+	}
+}

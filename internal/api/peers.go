@@ -21,14 +21,54 @@ func (s *Server) handlePeerHistory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	node := q.Get("node")
+	now := time.Now().UnixNano()
 	sessions := s.hub.Store().Sessions(node, "", from, to)
 	clusters := FindClusters(sessions, 30*time.Second, 5)
 	evs := s.hub.Store().Events(store.EventFilter{Node: node, From: from, To: to, Kinds: []string{model.EvDisconnect}})
-	writeJSON(w, map[string]any{"peers": PeerHistories(sessions, clusters, evs)})
+	sessions = append(sessions, s.openSessions(node, "", from, to, now)...)
+	writeJSON(w, map[string]any{"peers": PeerHistories(sessions, clusters, evs, from, min(to, now))})
 }
 
-// PeerHistories groups sessions by remote IP.
-func PeerHistories(sessions []model.Session, clusters []Cluster, disconnects []model.Event) []PeerHistory {
+// openSessions returns the sessions still open in [from, to) on a node,
+// or on every node when node is empty, built from each node's current
+// peer list. The store holds a session only once it ends, so without
+// these a peer connected for the whole range was missing from its
+// history. An empty addr matches every address. A node whose algod is
+// down, or whose agent the hub cannot reach, has no current peers.
+func (s *Server) openSessions(node, addr string, from, to, now int64) []model.Session {
+	if from > now {
+		return nil
+	}
+	var nodes []NodeView
+	if node == "" {
+		nodes = s.hub.Nodes()
+	} else if n, ok := s.hub.Node(node); ok {
+		nodes = []NodeView{n}
+	}
+	var out []model.Session
+	for _, n := range nodes {
+		if !n.Up || n.StaleSince != 0 {
+			continue
+		}
+		for _, p := range n.PeerList {
+			if p.Since == 0 || p.Since >= to {
+				continue
+			}
+			if addr != "" && p.IP != addr && p.Addr != addr {
+				continue
+			}
+			out = append(out, model.Session{Node: n.Name, Network: p.Network, Direction: p.Direction, Addr: p.Addr, IP: p.IP, PeerID: p.PeerID,
+				Start: p.Since, OpenBefore: p.SinceBefore, BytesIn: p.BytesIn, BytesOut: p.BytesOut, Protocols: p.Protocols})
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Start < out[j].Start })
+	return out
+}
+
+// PeerHistories groups sessions by remote IP. A session with no end is
+// still open and counts as connected up to to. Time connected counts only
+// the part of each session inside [from, to).
+func PeerHistories(sessions []model.Session, clusters []Cluster, disconnects []model.Event, from, to int64) []PeerHistory {
 	by := map[string]*PeerHistory{}
 	for _, s := range sessions {
 		ip := s.IP
@@ -41,16 +81,22 @@ func PeerHistories(sessions []model.Session, clusters []Cluster, disconnects []m
 			by[ip] = h
 		}
 		h.Sessions++
-		if s.End > s.Start {
-			h.Connected += float64(s.End-s.Start) / 1e9
+		end := s.End
+		if end == 0 {
+			end = to
 		}
-		h.ConnectedMore = h.ConnectedMore || s.OpenBefore
+		if a, b := max(s.Start, from), min(end, to); b > a {
+			h.Connected += float64(b-a) / 1e9
+		}
+		// A session that started before the range covers the whole of
+		// its part of the range, however long it ran before algodtop.
+		h.ConnectedMore = h.ConnectedMore || (s.OpenBefore && s.Start >= from)
 		if s.Reason != "" {
 			h.Reasons[s.Reason]++
 		}
 		h.BytesIn += s.BytesIn
 		h.BytesOut += s.BytesOut
-		h.Last = max(h.Last, s.End, s.Start)
+		h.Last = max(h.Last, end, s.Start)
 		if !containsStr(h.Networks, s.Network) {
 			h.Networks = append(h.Networks, s.Network)
 		}
