@@ -23,6 +23,7 @@ const (
 	KindHTTP
 	KindTemplate
 	KindBad
+	KindStack
 )
 
 // Extract is a structured event pulled from a known line.
@@ -63,6 +64,8 @@ var (
 	appKey      = []byte(`app=`)
 	roundKey    = []byte(`"Round":`)
 )
+
+const stackPrefix = "[Stack] "
 
 type rawLine struct {
 	Time    string          `json:"time"`
@@ -117,6 +120,13 @@ func Parse(b []byte) Line {
 		l.Time = t
 	} else if t, err := time.Parse(time.RFC3339Nano, r.Time); err == nil {
 		l.Time = t
+	}
+	// algod's logger writes a goroutine dump as its own line, at the same
+	// level, just before some errors. It is part of the error that
+	// follows, so it gets no template and no count of its own.
+	if strings.HasPrefix(r.Msg, stackPrefix) {
+		l.Kind = KindStack
+		return l
 	}
 	if r.Method != "" && (r.Path != "" || r.URI != "") {
 		l.Kind = KindHTTP

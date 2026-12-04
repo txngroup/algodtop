@@ -35,6 +35,21 @@ type NodeView struct {
 	StaleSince int64 `json:"stale_since,omitempty"`
 }
 
+// ClearStalledRoundTime zeroes the round time and its p99 while health
+// finds the node stalled, for display. Both are means of the gaps between
+// the last rounds that arrived, so a node stuck on one round for a day
+// would otherwise still show the round time it had before it stopped. The
+// terminal UI shows zero as unknown. The API and --batch --json keep the
+// values: hub alerts on agent nodes read the agent's /api/nodes.
+func (v *NodeView) ClearStalledRoundTime() {
+	for _, r := range v.Health.Reasons {
+		if r.Rule == "stalled" {
+			v.RoundTime, v.RoundP99 = 0, 0
+			return
+		}
+	}
+}
+
 // DaemonStatus is the header line: host, uptime, store size.
 type DaemonStatus struct {
 	Host    string `json:"host"`

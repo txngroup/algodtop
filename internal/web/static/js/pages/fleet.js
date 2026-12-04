@@ -6,7 +6,7 @@ import { h, clear, sortableTable } from "../dom.js";
 import { get } from "../api.js";
 import { setParams, nodeURL } from "../state.js";
 import { fmt, fmtInt, fmtSeconds, fmtShortTime, ns, isNum } from "../format.js";
-import { healthBadge, healthLevel, healthReasons, hasPeers, hasProc, participation, known } from "../common.js";
+import { healthBadge, healthLevel, healthReasons, hasPeers, hasProc, participation, known, roundTime } from "../common.js";
 import { spark } from "../chart/spark.js";
 import { IN, OUT, PAL } from "../colors.js";
 
@@ -106,7 +106,7 @@ export function mount(root, app, r) {
         kv("network", n.network || "-"), kv("version", n.version || "-"),
         kv("round", n.round ? fmtInt(n.round) : "-"), kv("lag", n.up && isNum(n.lag) ? fmtSeconds(n.lag) : "-"),
         kv("WS in/out", !known(n) ? "-" : !hasPeers(n) ? "n/a" : (peers.ws_in || 0) + " / " + (peers.ws_out || 0)), kv("P2P in/out", !known(n) ? "-" : !hasPeers(n) ? "n/a" : (peers.p2p_in || 0) + " / " + (peers.p2p_out || 0)),
-        kv("round time", n.round_time ? fmtSeconds(n.round_time) : "-"), kv("CPU", !hasProc(n) ? "n/a" : known(n) && isNum(n.cpu) ? n.cpu.toFixed(1) + "%" : "-")),
+        kv("round time", roundTime(n) ? fmtSeconds(roundTime(n)) : "-"), kv("CPU", !hasProc(n) ? "n/a" : known(n) && isNum(n.cpu) ? n.cpu.toFixed(1) + "%" : "-")),
       h("div", { class: "sparks" },
         h("div", { class: "spark-box" }, h("div", { class: "label" }, "bandwidth " + sparkSpan(sp)),
           h("div", { class: "spark-val" }, known(n) ? [h("span", { class: "dir-in" }, fmt(appIn(n), "B/s")), " / ", h("span", { class: "dir-out" }, fmt(appOut(n), "B/s"))] : "-"),
@@ -124,7 +124,7 @@ export function mount(root, app, r) {
     { key: "version", label: "VER" },
     { key: "round", label: "ROUND", num: true, render: (n) => (n.round ? fmtInt(n.round) : "-") },
     { key: "lag", label: "LAG", num: true, get: (n) => (n.up ? n.lag : null), render: (n) => (n.up && isNum(n.lag) ? fmtSeconds(n.lag) : "-") },
-    { key: "round_time", label: "RTIME", num: true, render: (n) => (n.round_time ? n.round_time.toFixed(2) + "s" : "-") },
+    { key: "round_time", label: "RTIME", num: true, get: (n) => roundTime(n) || null, render: (n) => (roundTime(n) ? roundTime(n).toFixed(2) + "s" : "-") },
     { key: "ws", label: "WS i/o", num: true, get: (n) => (known(n) && hasPeers(n) && n.peers ? n.peers.ws_in + n.peers.ws_out : null), render: (n) => (!known(n) ? "-" : !hasPeers(n) ? "n/a" : n.peers ? n.peers.ws_in + "/" + n.peers.ws_out : "-") },
     { key: "p2p", label: "P2P i/o", num: true, get: (n) => (known(n) && hasPeers(n) && n.peers ? n.peers.p2p_in + n.peers.p2p_out : null), render: (n) => (!known(n) ? "-" : !hasPeers(n) ? "n/a" : n.peers ? n.peers.p2p_in + "/" + n.peers.p2p_out : "-") },
     { key: "cpu", label: "CPU%", num: true, get: (n) => (hasProc(n) && known(n) ? n.cpu : null), render: (n) => (!hasProc(n) ? "n/a" : isNum(n.cpu) && known(n) ? n.cpu.toFixed(1) : "-") },

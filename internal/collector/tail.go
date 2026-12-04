@@ -594,8 +594,9 @@ func admit(slots map[string]bool, k string, limit int) bool {
 
 func (c *logCounts) add(l *logparse.Line) {
 	// algod logs every REST request, so algodtop's own polling would
-	// otherwise lead the template and level counts.
-	if l.Self {
+	// otherwise lead the template and level counts. A stack dump line
+	// belongs to the error after it, which counts once.
+	if l.Self || l.Kind == logparse.KindStack {
 		return
 	}
 	c.levels[l.Level]++

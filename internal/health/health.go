@@ -122,7 +122,7 @@ type Context struct {
 
 // Rules lists every rule name, for alert expressions and the docs.
 var Rules = []string{"down", "health", "stalled", "disk", "key_expiry", "account_offline", "key_mismatch", "no_votes",
-	"clock", "catchup", "key_expiry_warn", "incentive_lost", "disk_fill", "no_outgoing", "error_rate", "version_behind", "algodtop"}
+	"clock", "catchup", "key_expiry_warn", "incentive_lost", "disk_fill", "no_outgoing", "error_rate", "version_behind", "upgrade_unsupported", "algodtop"}
 
 // Evaluate runs every rule against one node.
 func Evaluate(s *collector.State, c Context) Status {
@@ -183,6 +183,10 @@ func Evaluate(s *collector.State, c Context) Status {
 	// would otherwise hide the stall.
 	switch {
 	case s.Catchpoint != "":
+	case s.Unsupported:
+		// The round will not move until algod is upgraded, so this needs
+		// no lag to build up first.
+		add("stalled", Critical, lag, "stopped at round %d: the network upgraded to a protocol this algod does not support; upgrade algod", s.Round)
 	case lag > c.LagCritical.Seconds() && s.StatusErr != "":
 		add("stalled", Critical, lag, "cannot read the round for %s: %s", fmtDur(lag), s.StatusErr)
 	case lag > c.LagCritical.Seconds() && s.Catchup:
@@ -194,6 +198,18 @@ func Evaluate(s *collector.State, c Context) Status {
 		// node that had rounds waits for the lag, so a timeout never
 		// flaps its health.
 		add("stalled", Warn, lag, "cannot read the round: %s", s.StatusErr)
+	}
+	if !s.Unsupported && s.UpgradeRound > s.Round {
+		left := s.UpgradeRound - s.Round
+		when := ""
+		if s.RoundTime > 0 {
+			if sec := float64(left) * s.RoundTime; sec >= 86400 {
+				when = ", in about " + fmtDays(sec/86400)
+			} else {
+				when = ", in about " + fmtDur(sec)
+			}
+		}
+		add("upgrade_unsupported", Warn, float64(left), "the network upgrades its protocol at round %d%s, and this algod does not support it; algod will stop there unless upgraded", s.UpgradeRound, when)
 	}
 	switch {
 	case s.Catchpoint != "":
