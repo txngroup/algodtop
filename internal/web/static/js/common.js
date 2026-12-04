@@ -281,3 +281,12 @@ export function annotateForm(node, from, to, done) {
   } }, h("span", { class: "muted" }, "Annotate " + (node || "all nodes") + ":"), text, sil, h("button", { type: "submit", class: "primary" }, "Save"), msg);
   return form;
 }
+
+// roundTime returns the node's round time, or 0 while health finds it
+// stalled. The round time is the mean of the gaps between the last rounds
+// that arrived, so a node stuck for a day would still show the round time
+// it had before it stopped.
+export function roundTime(n) {
+  if (!n || ((n.health && n.health.reasons) || []).some((r) => r.rule === "stalled")) return 0;
+  return n.round_time || 0;
+}

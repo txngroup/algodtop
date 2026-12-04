@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 )
 
 func fixture(t *testing.T) []Line {
@@ -91,6 +92,48 @@ func TestTemplates(t *testing.T) {
 	b := Template("attested to {{} 0 FOIC7CIR5AMBR6GJTVOV3GBRSV2QJWIOSRO6F2HVJ3TYDTDV6Y3KXT7PVU}")
 	if a != b {
 		t.Errorf("attested templates differ: %q vs %q", a, b)
+	}
+}
+
+// A libp2p dial error from algod's txsync runs past the template's 400
+// bytes, with peer IDs near the cut. Messages that differ only in their
+// addresses and peer IDs share one template, and no peer ID keeps its
+// digits.
+func TestLongTemplateCut(t *testing.T) {
+	msg := func(ip, ip2, a, b, c string) string {
+		return "problem syncing transactions TxSyncer.Sync: peer '/ip6/" + ip + "/tcp/4160/p2p/" + a +
+			"' error 'Post \"/v1/mainnet-v1.0/txsync\": failed to dial: failed to dial " + a +
+			": all dials failed\n  * [/ip4/" + ip2 + "/tcp/4160] failed to negotiate security protocol: peer id mismatch: expected " +
+			b + ", but remote key matches " + c + "'"
+	}
+	const (
+		p1 = "12D3KooWBuS5F7v2sBgtLKWCshaSUEJzTR4NLK4Kzhfn2mEkmRrW"
+		p2 = "12D3KooWQ9xF3nM7hL2vK8pR4tY6uZ1aE5cG7jB3dN9sW2qXyVoT"
+		p3 = "12D3KooWAa1Bb2Cc3Dd4Ee5Ff6Gg7Hh8Ii9Jj1Kk2Ll3Mm4Nn5Pp6"
+	)
+	// In a, the old cut at byte 400 fell inside "12D3KooW", which left
+	// "<n>D<n>Ko". In b, it fell after it, which left "<peer>".
+	a := msg("2001:db8:85a3:0::8a2e:370:7334", "203.0.113.254", p1, p1, p2)
+	b := msg("2001:db8::7", "192.0.2.7", p2, p2, p3)
+	if len(a) <= 400 || len(b) <= 400 {
+		t.Fatalf("test messages too short: %d, %d", len(a), len(b))
+	}
+	ta, tb := Template(a), Template(b)
+	if ta != tb {
+		t.Errorf("templates differ:\n %q\n %q", ta, tb)
+	}
+	if strings.Contains(ta, "KooW") || strings.Contains(ta, "D<n>") {
+		t.Errorf("template keeps part of a peer ID: %q", ta)
+	}
+	if !strings.HasSuffix(ta, "expected <peer>, but remote key matches <peer>'") {
+		t.Errorf("template lost its end: %q", ta)
+	}
+	long := Template(strings.Repeat("word ", 200))
+	if len(long) != 400 {
+		t.Errorf("long template is %d bytes, want 400", len(long))
+	}
+	if got := Template(strings.Repeat("\u00e9", 300)); len(got) > 400 || !utf8.ValidString(got) {
+		t.Errorf("cut template is %d bytes, valid UTF-8 %v", len(got), utf8.ValidString(got))
 	}
 }
 
@@ -190,5 +233,19 @@ func TestTemplateSpans(t *testing.T) {
 	b := Template(strings.Replace(line, "%s", "Mon, 01 Dec 2026 01:02:03 GMT", 1))
 	if a != b {
 		t.Errorf("two days, two templates:\n%q\n%q", a, b)
+	}
+}
+
+// algod's logger writes a goroutine dump line before some errors. It is
+// part of the error, so it gets no template of its own.
+func TestStackLine(t *testing.T) {
+	stack := `{"file":"handlers.go","level":"error","line":141,"msg":"[Stack] goroutine 7 [running]:\nruntime/debug.Stack()\n\truntime/debug/stack.go:26 +0x64","time":"2026-11-28T08:40:47.559600Z"}`
+	l := Parse([]byte(stack))
+	if l.Kind != KindStack || l.Level != "error" || l.Template != "" || l.Time.IsZero() {
+		t.Errorf("stack line: %+v", l)
+	}
+	msg := `{"file":"handlers.go","level":"error","line":141,"msg":"stopped at an unsupported round","time":"2026-11-28T08:40:47.559673Z"}`
+	if l := Parse([]byte(msg)); l.Kind != KindTemplate || l.Template != "stopped at an unsupported round" {
+		t.Errorf("error line: %+v", l)
 	}
 }

@@ -269,6 +269,9 @@ func (a *App) refresh() {
 		return
 	}
 	a.m.Err = ""
+	for i := range nodes {
+		nodes[i].ClearStalledRoundTime()
+	}
 	a.m.Nodes, a.m.Status = nodes, st
 	if a.m.Sel >= len(nodes) {
 		a.m.Sel = max(0, len(nodes)-1)
@@ -286,8 +289,8 @@ func (a *App) refresh() {
 	}
 	// Live sparklines: rings filled from each poll.
 	for _, n := range nodes {
-		a.push(n.Name+"|rtime", n.RoundTime)
-		a.push(n.Name+"|rtime_p99", n.RoundP99)
+		a.push(n.Name+"|rtime", unknownZero(n.RoundTime))
+		a.push(n.Name+"|rtime_p99", unknownZero(n.RoundP99))
 		a.push(n.Name+"|tpb", n.TxnsPerBlk)
 		a.push(n.Name+"|pool", n.PoolSize)
 		a.push(n.Name+"|lag", n.Lag)
@@ -760,3 +763,11 @@ func parseLocalTime(s string, utc bool) (time.Time, error) {
 }
 
 var _ = api.NodeView{}
+
+// unknownZero turns a zero round time into a gap in its sparkline.
+func unknownZero(v float64) float64 {
+	if v == 0 {
+		return math.NaN()
+	}
+	return v
+}

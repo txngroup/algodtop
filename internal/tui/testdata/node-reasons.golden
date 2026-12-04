@@ -5,4 +5,4 @@ mainnet-2  round 52184329  lag 0.8s  ver 4.4.0  up 2d 2h     range 1h  live
     warn  version 4.4.0 is behind 4.4.1 on mainnet, another mainnet stable node                                         
 CONSENSUS                                                   NETWORK                                                     
  round time        2.79s                                     ws in/out           4/4                                    
- p99 round         0.00s                                     p2p in/out          0/0                                    
+ p99 round             -                                     p2p in/out          0/0                                    
