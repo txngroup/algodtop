@@ -192,3 +192,17 @@ func TestTemplateSpans(t *testing.T) {
 		t.Errorf("two days, two templates:\n%q\n%q", a, b)
 	}
 }
+
+// algod's logger writes a goroutine dump line before some errors. It is
+// part of the error, so it gets no template of its own.
+func TestStackLine(t *testing.T) {
+	stack := `{"file":"handlers.go","level":"error","line":141,"msg":"[Stack] goroutine 7 [running]:\nruntime/debug.Stack()\n\truntime/debug/stack.go:26 +0x64","time":"2026-11-28T08:40:47.559600Z"}`
+	l := Parse([]byte(stack))
+	if l.Kind != KindStack || l.Level != "error" || l.Template != "" || l.Time.IsZero() {
+		t.Errorf("stack line: %+v", l)
+	}
+	msg := `{"file":"handlers.go","level":"error","line":141,"msg":"stopped at an unsupported round","time":"2026-11-28T08:40:47.559673Z"}`
+	if l := Parse([]byte(msg)); l.Kind != KindTemplate || l.Template != "stopped at an unsupported round" {
+		t.Errorf("error line: %+v", l)
+	}
+}

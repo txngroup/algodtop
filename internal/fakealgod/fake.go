@@ -121,6 +121,9 @@ type Fake struct {
 	// syncEnd when the last one gave up.
 	outage, syncFrom, syncEnd time.Time
 	catchpoint                string
+	// upgradeAt is the round of a protocol upgrade this algod does not
+	// support, 0 for none. The node stops on the round before it.
+	upgradeAt uint64
 }
 
 type fakeKey struct {
@@ -407,7 +410,7 @@ func (f *Fake) loop() {
 			if !f.outage.IsZero() && !f.down {
 				f.retrySyncLocked()
 			}
-			if !f.stalled && !f.down && f.outage.IsZero() && f.catchpoint == "" {
+			if !f.stalled && !f.down && f.outage.IsZero() && f.catchpoint == "" && !f.unsupportedLocked() {
 				f.round++
 				f.roundAt = time.Now()
 				f.txnCtr += uint64(f.rnd.Intn(80))
@@ -544,6 +547,18 @@ func (f *Fake) retrySyncLocked() {
 	}
 }
 
+// UnsupportedUpgrade schedules a protocol upgrade at round at that this
+// algod does not support, or cancels it with 0. Rounds stop on the round
+// before it, as algod's do. /v2/status reports the stop, and /ready fails
+// and logs an error with a goroutine dump, as algod's handler does.
+func (f *Fake) UnsupportedUpgrade(at uint64) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.upgradeAt = at
+}
+
+func (f *Fake) unsupportedLocked() bool { return f.upgradeAt != 0 && f.round+1 >= f.upgradeAt }
+
 // CatchpointCatchup starts fast catchup to a catchpoint label, or ends it
 // with "". The round holds while the ledger is restored.
 func (f *Fake) CatchpointCatchup(label string) {
@@ -665,6 +680,17 @@ func (f *Fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case p == "/ready":
 		f.mu.Lock()
 		stalled := f.stalled
+		if f.unsupportedLocked() {
+			// algod's logger writes the dump first, at the same level.
+			src := map[string]any{"file": "handlers.go", "function": "github.com/algorand/go-algorand/daemon/algod/api/server/common.Ready", "level": "error", "line": 141}
+			src["msg"] = "[Stack] goroutine 1 [running]:\nruntime/debug.Stack()\n\truntime/debug/stack.go:26 +0x64"
+			f.writeLogLocked(src)
+			src["msg"] = "stopped at an unsupported round"
+			f.writeLogLocked(src)
+			f.mu.Unlock()
+			http.Error(w, `{"message":"stopped at an unsupported round"}`, http.StatusInternalServerError)
+			return
+		}
 		f.mu.Unlock()
 		if stalled {
 			http.Error(w, "not ready", http.StatusServiceUnavailable)
@@ -761,6 +787,10 @@ func (f *Fake) status() map[string]any {
 	}
 	m := map[string]any{"last-round": f.round, "time-since-last-round": time.Since(f.roundAt).Nanoseconds(), "catchup-time": catchup,
 		"last-version": "v40", "next-version": "v40", "next-version-round": f.round + 1, "next-version-supported": true}
+	if f.upgradeAt != 0 {
+		m["next-version"], m["next-version-round"], m["next-version-supported"] = "v99", f.upgradeAt, false
+		m["stopped-at-unsupported-round"] = f.unsupportedLocked()
+	}
 	if f.catchpoint != "" {
 		m["catchpoint"] = f.catchpoint // algod omits it when empty
 	}
