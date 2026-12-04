@@ -280,3 +280,56 @@ func TestReadKeysPaging(t *testing.T) {
 		}
 	}
 }
+
+// A stalled node has no round time: the row and the node screen show "-"
+// rather than the round time from before it stopped.
+func TestStalledNodeRoundTime(t *testing.T) {
+	m := fixture()
+	n := &m.Nodes[1]
+	n.Lag = 140000
+	n.Health = health.Status{Level: health.Critical, Reasons: []health.Reason{{Rule: "stalled", Level: health.Critical, Text: "last round is 38h53m20s old"}}}
+	n.RoundP99 = 2.9
+	n.ClearStalledRoundTime()
+	var row string
+	for _, l := range Render(m) {
+		if strings.HasPrefix(strings.TrimSpace(l), "testnet") {
+			row = l
+		}
+	}
+	if !strings.Contains(row, " 61022817 ") || strings.Contains(row, "2.80s") {
+		t.Errorf("round time column should be -: %q", row)
+	}
+	m.Sel = 1
+	if l := Render(m)[1]; !strings.Contains(l, "rtime -") {
+		t.Errorf("summary line should say rtime -: %q", l)
+	}
+	m.Screen, m.Node, m.H = ScreenNode, "testnet", 30
+	for _, l := range Render(m) {
+		for _, label := range []string{"round time", "p99 round"} {
+			if f := strings.Fields(strings.TrimPrefix(strings.TrimSpace(l), label)); strings.HasPrefix(strings.TrimSpace(l), label) && (len(f) == 0 || f[0] != "-") {
+				t.Errorf("%s should be -: %q", label, l)
+			}
+		}
+	}
+}
+
+// Batch mode's table hides a stalled node's round time. Its JSON keeps
+// the value, as the API does.
+func TestBatchStalledRoundTime(t *testing.T) {
+	m := fixture()
+	m.Nodes[1].Health = health.Status{Level: health.Critical, Reasons: []health.Reason{{Rule: "stalled", Level: health.Critical, Text: "last round is 38h53m20s old"}}}
+	var b strings.Builder
+	Batch(&b, BatchOptions{Source: &fakeSource{nodes: append([]api.NodeView(nil), m.Nodes...), st: m.Status}, JSON: true})
+	if !strings.Contains(b.String(), `"round_time":2.8`) {
+		t.Errorf("json should keep the round time: %s", b.String())
+	}
+	b.Reset()
+	if err := Batch(&b, BatchOptions{Source: &fakeSource{nodes: m.Nodes, st: m.Status}, Width: 120}); err != nil {
+		t.Fatal(err)
+	}
+	for _, l := range strings.Split(b.String(), "\n") {
+		if strings.HasPrefix(strings.TrimSpace(l), "testnet") && strings.Contains(l, "2.80s") {
+			t.Errorf("stalled row shows a round time: %q", l)
+		}
+	}
+}
