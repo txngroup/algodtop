@@ -512,7 +512,7 @@ Each node has a health state of OK, Warn or Critical, and the reasons are always
   - a listed account lost incentive eligibility
   - disk will fill within 14 days
   - the node has 0 outgoing peers
-  - the error log rate is above its baseline
+  - the error log rate is above its baseline. The rate keeps 0.7 of itself each minute plus 0.3 of the minute's error lines, and the baseline keeps 0.995 of itself. A minute that the tailer did not close, as in a quiet stretch of a backfilled log, still counts as a minute with no errors. A rate under 0.01 a minute reads as 0, so an alert on `error_rate > 0` clears about 10 minutes after the last error line rather than 35 hours later.
   - the version is behind the latest release seen on another node of the same network and release channel. Developer builds take no part, because their build numbers count hours rather than patches.
   - algod.top missed scrapes, dropped series over a cap, or deleted data at the disk floor
   - algod.top projects disk use beyond free space minus the floor, or its data shares a volume with the node at under 15% free

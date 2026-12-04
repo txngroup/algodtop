@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"sort"
 	"strings"
@@ -478,19 +479,45 @@ func (t *tailer) flushCounts(now time.Time, force bool) {
 		t.n.o.Sink.Event(model.Event{Time: w.first.UnixNano(), Node: t.n.o.Name, Kind: kind, Severity: sev, Msg: trunc(msg, 300),
 			Attrs: map[string]any{"template": tmpl, "count": w.n, "level": w.level}})
 	}
-	// Error rate and its baseline for the health check.
+	// Error rate and its baseline for the health check. The minutes
+	// between the closed minute and now had no lines, as after a quiet
+	// stretch in a backfilled log or a sleeping laptop.
+	quiet := 0
+	if d := int(minute.Sub(c.minute) / time.Minute); d > 1 {
+		quiet = d - 1
+	}
 	errs := float64(c.errMinute)
 	t.n.update(func(s *State) {
-		s.ErrorRate = 0.7*s.ErrorRate + 0.3*errs
-		if s.ErrorBaseline == 0 {
-			s.ErrorBaseline = errs
-		} else {
-			s.ErrorBaseline = 0.995*s.ErrorBaseline + 0.005*errs
-		}
+		s.ErrorRate, s.ErrorBaseline = foldErrors(s.ErrorRate, s.ErrorBaseline, errs, quiet)
 	})
 	c.warn = map[string]*warnAgg{}
 	c.errMinute = 0
 	c.minute = minute
+}
+
+// minErrorRate is the smoothed error rate, in lines per minute, below
+// which it reads as 0. The smoothing only ever shrinks a rate, so without
+// a floor one error line left a rate near 1e-100 a day later, and an alert
+// on error_rate > 0 fired for about 35 hours.
+const minErrorRate = 0.01
+
+// foldErrors adds one minute's error line count, then quiet minutes with
+// none, to the smoothed error rate and its slow baseline.
+func foldErrors(rate, base, errs float64, quiet int) (float64, float64) {
+	rate = 0.7*rate + 0.3*errs
+	if base == 0 {
+		base = errs
+	} else {
+		base = 0.995*base + 0.005*errs
+	}
+	if quiet > 0 {
+		rate *= math.Pow(0.7, float64(quiet))
+		base *= math.Pow(0.995, float64(quiet))
+	}
+	if rate < minErrorRate {
+		rate = 0
+	}
+	return rate, base
 }
 
 // logCounts holds cumulative log-derived counters, bounded by caps.

@@ -94,7 +94,9 @@ export function mount(root, app, r) {
     const lvl = healthLevel(n);
     const reasons = healthReasons(n);
     const sp = sparks.get(n.name);
-    const kv = (k, v) => [h("span", { class: "k" }, k), h("span", { class: "v" }, v)];
+    // A narrow card cuts a long value such as a build number, so the full
+    // text is on hover.
+    const kv = (k, v) => [h("span", { class: "k" }, k), h("span", { class: "v", title: String(v) }, v)];
     const peers = n.peers || {};
     const ev = n.last_event;
     return h("div", { class: "card " + lvl },
