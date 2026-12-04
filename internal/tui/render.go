@@ -298,7 +298,7 @@ func (m *Model) summaryLine(n *api.NodeView) string {
 		round, rt, tpb = p.Round, p.RTime, math.NaN()
 	}
 	parts := []string{m.Style.c(cBold, n.Name), "round " + roundText(round),
-		"rtime " + dash(rt, func(v float64) string { return fmt.Sprintf("%.2fs", v) }), "tpb " + Num(tpb), "pool " + Num(n.PoolSize)}
+		"rtime " + roundSecs(rt), "tpb " + Num(tpb), "pool " + Num(n.PoolSize)}
 	return strings.Join(parts, "  ") + "     " + m.rangeLabel()
 }
 
@@ -626,8 +626,8 @@ func renderNode(m *Model) []string {
 		colW = m.W / 2
 	}
 	cons := []string{m.Style.c(cBold, "CONSENSUS"),
-		m.sparkRow("round time", fmt.Sprintf("%.2fs", n.RoundTime), key("rtime"), colW, false),
-		m.sparkRow("p99 round", fmt.Sprintf("%.2fs", n.RoundP99), key("rtime_p99"), colW, false),
+		m.sparkRow("round time", roundSecs(n.RoundTime), key("rtime"), colW, false),
+		m.sparkRow("p99 round", roundSecs(n.RoundP99), key("rtime_p99"), colW, false),
 		m.sparkRow("txn/block", Num(n.TxnsPerBlk), key("tpb"), colW, true),
 		m.sparkRow("pool", Num(n.PoolSize), key("pool"), colW, true),
 		m.sparkRow("lag", Secs(n.Lag), key("lag"), colW, true),
@@ -892,4 +892,13 @@ func (m *Model) fitColumns() {
 		w = max(w, min(runeLen(n.Name)+2, 28))
 	}
 	columns[0].Width = w
+}
+
+// roundSecs shows a round time, or "-" when it is unknown: none measured
+// yet, or the node is stalled.
+func roundSecs(v float64) string {
+	if math.IsNaN(v) || v == 0 {
+		return "-"
+	}
+	return fmt.Sprintf("%.2fs", v)
 }

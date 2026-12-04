@@ -111,7 +111,7 @@ Shortening a window deletes data at the next maintenance pass, and the deletion 
 
 Expressions:
 
-- Booleans: `down`, `stalled`, `catchup`, `agent_unreachable`, and `rule:<name>` for any health rule (`down`, `health`, `stalled`, `disk`, `key_expiry`, `account_offline`, `key_mismatch`, `no_votes`, `clock`, `catchup`, `key_expiry_warn`, `incentive_lost`, `disk_fill`, `no_outgoing`, `error_rate`, `version_behind`, `algodtop`).
+- Booleans: `down`, `stalled`, `catchup`, `agent_unreachable`, and `rule:<name>` for any health rule (`down`, `health`, `stalled`, `disk`, `key_expiry`, `account_offline`, `key_mismatch`, `no_votes`, `clock`, `catchup`, `key_expiry_warn`, `incentive_lost`, `disk_fill`, `no_outgoing`, `error_rate`, `version_behind`, `upgrade_unsupported`, `algodtop`).
 - Comparisons `<var> <op> <value>` with `>`, `>=`, `<`, `<=`, `==`, `!=`. Variables: `lag`, `round_time`, `round_p99`, `cpu`, `rss`, `disk_free_pct`, `disk_days`, `peers`, `peers_out`, `peers_in`, `pool`, `tpb`, `error_rate`, `clock_offset`, `key_days`, `net_in`, `net_out`, `health`. Values take units: `30s`, `500ms`, `4GiB`, `10%`, or `warn` and `critical` for `health`.
 - `a or b` combines two expressions.
 

@@ -67,6 +67,13 @@ func TestRules(t *testing.T) {
 		}, "account_offline", Critical, "suspended"},
 		{"nooutgoing", func(s *collector.State) { s.Peers = collector.PeerCounts{P2PIn: 3} }, "no_outgoing", Warn, "0 outgoing"},
 		{"clock", func(s *collector.State) { s.ClockKnown, s.ClockOff = true, 1.7 }, "clock", Critical, "+1.70s"},
+		// algod says why the round stopped, so the reason says so at once.
+		{"unsupported", func(s *collector.State) { s.Unsupported = true }, "stalled", Critical,
+			"stopped at round 100: the network upgraded to a protocol this algod does not support; upgrade algod"},
+		{"upgradesoon", func(s *collector.State) { s.UpgradeRound, s.RoundTime = 1000, 2.8 }, "upgrade_unsupported", Warn,
+			"upgrades its protocol at round 1000, in about 42m0s, and this algod does not support it"},
+		{"upgradelater", func(s *collector.State) { s.UpgradeRound, s.RoundTime = 200100, 2.8 }, "upgrade_unsupported", Warn,
+			"in about 6 days"},
 	}
 	for _, c := range cases {
 		s := base()
@@ -238,5 +245,16 @@ func TestCatchupDoesNotHideAStall(t *testing.T) {
 	st = Evaluate(&s, Context{Now: now})
 	if st.Level != Warn || !has(st, "catchup", Warn, "fast catchup to catchpoint 52180000#ABCDEF is running") {
 		t.Errorf("fast catchup: %+v", st)
+	}
+}
+
+// A stopped node has one reason, the stop. The pending upgrade it did not
+// support is now the past.
+func TestUnsupportedStopIsTheOnlyReason(t *testing.T) {
+	s := base()
+	s.Unsupported, s.UpgradeRound = true, 101
+	st := Evaluate(&s, Context{})
+	if st.Level != Critical || len(st.Reasons) != 1 || st.Reasons[0].Rule != "stalled" {
+		t.Errorf("%+v", st.Reasons)
 	}
 }

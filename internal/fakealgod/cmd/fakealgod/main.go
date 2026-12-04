@@ -46,6 +46,7 @@ func main() {
 	sink := flag.Bool("wire-sink", false, "run as the -wire helper: print a listen address and serve until stdin closes")
 	outAfter := flag.Duration("outage-after", 0, "cut the node off from the network this long after start, as with -outage-for")
 	outFor := flag.Duration("outage-for", 0, "how long the outage lasts: rounds stop and catchup retries, then the round jumps ahead")
+	upgradeIn := flag.Uint64("unsupported-upgrade-in", 0, "schedule a protocol upgrade this algod does not support this many rounds ahead; the node stops on the round before it")
 	var accounts []fakealgod.Account
 	flag.Func("account", "an online account with a participation key on this node, as SEED:ALGOS:KEYDAYS, or SEED:ALGOS:KEYDAYS:closed for one closed since its key was installed (repeatable)", func(s string) error {
 		p := strings.Split(s, ":")
@@ -120,6 +121,9 @@ func main() {
 	fmt.Println("fakealgod listening on", f.Addr())
 	for _, a := range accounts {
 		fmt.Println("account", a.Address)
+	}
+	if *upgradeIn > 0 {
+		f.UnsupportedUpgrade(f.Round() + *upgradeIn)
 	}
 	if *outFor > 0 {
 		go func() {

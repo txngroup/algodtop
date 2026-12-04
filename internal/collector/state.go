@@ -51,6 +51,12 @@ type State struct {
 	PoolSize    float64 `json:"pool"`
 	OnlineMoney float64 `json:"online_money,omitempty"`
 
+	// Unsupported is true once algod stops at a protocol upgrade it does
+	// not support. UpgradeRound is the round of a pending upgrade this
+	// algod does not support, 0 when none is pending.
+	Unsupported  bool   `json:"stopped_unsupported,omitempty"`
+	UpgradeRound uint64 `json:"unsupported_upgrade_round,omitempty"`
+
 	Peers     PeerCounts `json:"peers"`
 	IdlePeers int        `json:"idle_peers"`
 	PeerList  []PeerInfo `json:"-"`
