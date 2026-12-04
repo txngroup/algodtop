@@ -4,16 +4,44 @@ import (
 	"net/netip"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // Template replaces the variable parts of a message with placeholders:
 // addresses, numbers, base32 IDs, hashes, durations, peer IDs, multiaddrs,
 // IP addresses, host names with a port, dates and hex. Messages that
 // differ only in those parts share a template.
+//
+// A template holds at most maxTemplate bytes. Template cuts the finished
+// template rather than the message. Cutting the message first left a word
+// broken at the cut, and a peer ID broken there kept its digits, as in
+// "<n>D<n>KooWAb...". Each pair of peer IDs in a long libp2p dial error
+// then got a template series of its own.
 func Template(msg string) string {
-	if len(msg) > 400 {
-		msg = msg[:400]
+	if len(msg) > maxInput {
+		msg = msg[:maxInput]
 	}
+	return cutTemplate(template(msg))
+}
+
+const (
+	maxTemplate = 400
+	maxInput    = 4096
+)
+
+// cutTemplate cuts t to maxTemplate bytes, on a UTF-8 boundary.
+func cutTemplate(t string) string {
+	if len(t) <= maxTemplate {
+		return t
+	}
+	n := maxTemplate
+	for n > 0 && !utf8.RuneStart(t[n]) {
+		n--
+	}
+	return t[:n]
+}
+
+func template(msg string) string {
 	msg = replaceSpans(msg)
 	var b strings.Builder
 	b.Grow(len(msg))

@@ -286,6 +286,8 @@ The remaining lines become message templates. The tailer replaces addresses, num
 
 An IPv6 address becomes `<addr>` whole, with its brackets and port, as in `[2001:db8::1]:4160`, and so does one that ends in `::`. A date with weekday and month names becomes `<date>`. A failed relay handshake logs the HTTP response headers, and their `Date` would otherwise start a new template each day. Either change starts a new template series once for the lines it affects.
 
+A template holds at most 400 bytes. The tailer builds the template from the first 4 KB of the message and then cuts the template, rather than cutting the message at 400 bytes first. A libp2p dial error can run past 400 bytes with a peer ID at the cut. Cut first, the broken peer ID kept its digits, as in `<n>D<n>Ko`, and each pair of peers got its own template series. Messages over 400 bytes start a new template series once.
+
 Specific extractors turn known lines into events with attributes. Each extractor is a small Go function with a test fixture taken from a real log. The first set covers:
 
 - `/Network/ConnectPeer` and `/Network/DisconnectPeer`: Address, Incoming, Reason, MessageDelay. These lines appear in `node.log` even with telemetry disabled in `logging.config`.
