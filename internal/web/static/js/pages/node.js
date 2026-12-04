@@ -7,7 +7,7 @@ import { h, clear, sortableTable, inlineBar } from "../dom.js";
 import { get, canWrite } from "../api.js";
 import { rangeOf, setParams, encodeTime, decodeTime, listParam, nodeURL, navigate } from "../state.js";
 import { fmt, fmtInt, fmtSeconds, fmtDelta, fmtShortTime, fmtDateTime, ns, isNum, shortAddr } from "../format.js";
-import { healthBadge, healthReasons, hasPeers, hasProc, keyStatus, uptime, downFor, known, staleFor, loadMarkers, toEv, notable, regionsFrom, rangeBar, nodePicker, annotateForm } from "../common.js";
+import { healthBadge, healthReasons, hasPeers, hasProc, keyStatus, uptime, downFor, known, staleFor, loadMarkers, toEv, notable, regionsFrom, rangeBar, nodePicker, annotateForm, roundTime } from "../common.js";
 import { Bus } from "../chart/crosshair.js";
 import { Lane } from "../chart/lane.js";
 import { Panel } from "../panel.js";
@@ -104,7 +104,7 @@ export function mount(root, app, r) {
       stat("health", healthBadge(n), healthReasons(n) || "no problems found", "wide"),
       stat("round", n.round ? fmtInt(n.round) : "-", isNum(ago.round) && n.round ? "+" + fmtInt(n.round - ago.round) + " rounds in 24 h" : ""),
       stat("lag", n.up && isNum(n.lag) ? fmtSeconds(n.lag) : "-", delta(n.lag, ago.lag, "s")),
-      stat("round time", n.round_time ? fmtSeconds(n.round_time) : "-", delta(n.round_time, ago.rtime, "s")),
+      stat("round time", roundTime(n) ? fmtSeconds(roundTime(n)) : "-", delta(roundTime(n) || null, ago.rtime, "s")),
       n.stale_since
         ? stat("peers", "-", "unknown while its agent is unreachable")
         : !n.up

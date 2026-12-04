@@ -734,8 +734,13 @@ func (n *Node) scrape(ctx context.Context) {
 		n.handleMetrics(now, res)
 	}
 	healthy := c.Health(rctx) == nil
-	ready := c.Ready(rctx) == nil
 	st, serr := c.Status(rctx)
+	// A node stopped at an unsupported protocol is not ready, and algod
+	// logs an error with a goroutine dump for every /ready call it gets.
+	ready := false
+	if serr != nil || !st.StoppedAtUnsupportedRound {
+		ready = c.Ready(rctx) == nil
+	}
 	pool, perr2 := c.PoolSize(rctx)
 	rest = append(rest,
 		model.Sample{Name: "algodtop_up", Kind: model.KindGauge, Value: 1},
@@ -764,6 +769,11 @@ func (n *Node) scrape(ctx context.Context) {
 		if serr == nil {
 			s.StatusLag = float64(st.TimeSinceLastRound) / 1e9
 			s.Catchpoint = st.Catchpoint
+			s.Unsupported = st.StoppedAtUnsupportedRound
+			s.UpgradeRound = 0
+			if !st.NextVersionSupported && st.NextVersionRound > st.LastRound {
+				s.UpgradeRound = st.NextVersionRound
+			}
 			if st.LastRound > s.Round {
 				s.Round = st.LastRound
 			}

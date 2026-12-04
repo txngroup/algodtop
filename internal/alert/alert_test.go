@@ -233,3 +233,15 @@ func TestStalledDuringCatchup(t *testing.T) {
 		t.Fatalf("fast catchup fired: %q", why)
 	}
 }
+
+// A node stopped at an unsupported protocol is stalled from its first
+// status read, and the message says why.
+func TestStalledAtUnsupportedProtocol(t *testing.T) {
+	e, _ := ParseExpr("stalled")
+	now := time.Now()
+	s := &collector.State{Up: true, Healthy: true, Round: 100, RoundAt: now.Add(-5 * time.Second).UnixNano(), Unsupported: true}
+	ok, why := e.Eval(Input{State: s, Now: now})
+	if !ok || why != "stopped at round 100 on a protocol this algod does not support" {
+		t.Fatalf("%v %q", ok, why)
+	}
+}
